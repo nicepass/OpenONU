@@ -31,19 +31,31 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # 滚动保留 7 天的写法：每天只删「满 7 天」的那一个 ——
+          #   第 1 天(d1)构建的 Release 在 d8 被删、d2 的在 d9 被删，依此类推。
+          # cutoff = 本次运行时刻 - 7 天，只删 createdAt 早于 cutoff 的条目，
+          # 7 天内的一个都不碰（不是「把最近 7 天全删」）。
           CUTOFF="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-          echo "cutoff (UTC): $CUTOFF"
+          echo "cutoff (UTC): $CUTOFF (只删 createdAt < cutoff 的条目)"
 
-          # --- Releases: 删除 7 天前的 Release，连同 tag ---
+          # 永远保留最新一个 Release：万一连续多天编译失败，不至于把最后一个也删空
+          NEWEST_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          echo "newest release (always keep): ${NEWEST_TAG:-<none>}"
+
+          # --- Releases: 删满 7 天的 Release，连同其 tag ---
           gh release list --limit 100 --json tagName,createdAt \
             --jq ".[] | select(.createdAt < \"$CUTOFF\") | .tagName" \
             | while read -r tag; do
                 [ -n "$tag" ] || continue
+                if [ "$tag" = "$NEWEST_TAG" ]; then
+                  echo "keep newest release: $tag"
+                  continue
+                fi
                 echo "delete release: $tag"
                 gh release delete "$tag" --yes --cleanup-tag
               done
 
-          # --- Actions: 删除 7 天前的 workflow run（连同其 artifacts） ---
+          # --- Actions: 同样按天滚动，只删 createdAt 满 7 天的 run（连同其 artifacts） ---
           gh run list --limit 100 --status completed --json databaseId,createdAt \
             --jq ".[] | select(.createdAt < \"$CUTOFF\") | .databaseId" \
             | while read -r id; do
