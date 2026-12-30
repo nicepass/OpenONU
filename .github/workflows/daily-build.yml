@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
-# 自用：每日自动触发 build-firmware.yml，并滚动清理 7 天前的 Release / Actions 记录。
-# 与 V-OWRT-CI 的 Auto-Clean 的区别：Auto-Clean 全删（releases_keep_latest: 0），
-# 这里只删 7 天前的，保留最近 7 天的 Release 和 Actions 记录。
+# 自用：每日自动触发 build-firmware.yml，并按自然日滚动保留 7 天的 Release / Actions 记录。
+# 与 V-OWRT-CI 的 Auto-Clean 的区别：Auto-Clean 全删（releases_keep_latest: 0）；
+# 这里保留「今天 + 前 6 天」共 7 天，第 8 天只淘汰第 1 天那一个（外加永远保留最新一个 Release）。
 
 name: Daily-Build
 
@@ -31,12 +31,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # 滚动保留 7 天的写法：每天只删「满 7 天」的那一个 ——
-          #   第 1 天(d1)构建的 Release 在 d8 被删、d2 的在 d9 被删，依此类推。
-          # cutoff = 本次运行时刻 - 7 天，只删 createdAt 早于 cutoff 的条目，
-          # 7 天内的一个都不碰（不是「把最近 7 天全删」）。
-          CUTOFF="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-          echo "cutoff (UTC): $CUTOFF (只删 createdAt < cutoff 的条目)"
+          # 滚动保留：按 UTC 自然日算，始终保留「今天 + 前 6 天」= 7 个自然日的条目，
+          # 删第 8 天及更早的。例：d1 构建的 Release 在 d8 那次清理里被删（d2 在 d9 被删 …），
+          # 即每天前进一天、只淘汰最老那一天，不是把最近 7 天一起删。
+          CUTOFF_DAY="$(date -u -d '6 days ago' +%Y-%m-%d)"
+          echo "keep dates >= $CUTOFF_DAY (UTC); delete dates older than that"
 
           # 永远保留最新一个 Release：万一连续多天编译失败，不至于把最后一个也删空
           NEWEST_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
@@ -44,7 +43,7 @@ jobs:
 
           # --- Releases: 删满 7 天的 Release，连同其 tag ---
           gh release list --limit 100 --json tagName,createdAt \
-            --jq ".[] | select(.createdAt < \"$CUTOFF\") | .tagName" \
+            --jq ".[] | select(.createdAt[0:10] < \"$CUTOFF_DAY\") | .tagName" \
             | while read -r tag; do
                 [ -n "$tag" ] || continue
                 if [ "$tag" = "$NEWEST_TAG" ]; then
@@ -55,9 +54,9 @@ jobs:
                 gh release delete "$tag" --yes --cleanup-tag
               done
 
-          # --- Actions: 同样按天滚动，只删 createdAt 满 7 天的 run（连同其 artifacts） ---
+          # --- Actions: 同一规则，删日期早于 CUTOFF_DAY 的 run（连同其 artifacts） ---
           gh run list --limit 100 --status completed --json databaseId,createdAt \
-            --jq ".[] | select(.createdAt < \"$CUTOFF\") | .databaseId" \
+            --jq ".[] | select(.createdAt[0:10] < \"$CUTOFF_DAY\") | .databaseId" \
             | while read -r id; do
                 [ -n "$id" ] || continue
                 echo "delete run: $id"
