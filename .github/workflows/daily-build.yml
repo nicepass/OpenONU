@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# 自用：每日自动触发 build-firmware.yml，并滚动清理 7 天前的 Release / Actions 记录。
+# 与 V-OWRT-CI 的 Auto-Clean 的区别：Auto-Clean 全删（releases_keep_latest: 0），
+# 这里只删 7 天前的，保留最近 7 天的 Release 和 Actions 记录。
+
+name: Daily-Build
+
+on:
+  # 每日自动：UTC 19:23 = 北京次日 03:23
+  # ★分钟位刻意避开 0：GitHub Actions 的 schedule 在整点负载最高，可能被延迟或丢弃。
+  schedule:
+    - cron: '23 19 * * *'
+  # 手动触发（只做清理 + 触发编译，不会删除 7 天内的任何东西）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: daily-build
+  cancel-in-progress: false
+
+jobs:
+  cleanup-and-dispatch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Clean up Releases & Workflow runs older than 7 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          CUTOFF="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "cutoff (UTC): $CUTOFF"
+
+          # --- Releases: 删除 7 天前的 Release，连同 tag ---
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq ".[] | select(.createdAt < \"$CUTOFF\") | .tagName" \
+            | while read -r tag; do
+                [ -n "$tag" ] || continue
+                echo "delete release: $tag"
+                gh release delete "$tag" --yes --cleanup-tag
+              done
+
+          # --- Actions: 删除 7 天前的 workflow run（连同其 artifacts） ---
+          gh run list --limit 100 --status completed --json databaseId,createdAt \
+            --jq ".[] | select(.createdAt < \"$CUTOFF\") | .databaseId" \
+            | while read -r id; do
+                [ -n "$id" ] || continue
+                echo "delete run: $id"
+                gh run delete "$id"
+              done
+
+          echo "--- remaining releases ---"
+          gh release list --limit 10 || true
+
+      - name: Trigger build-firmware.yml on dev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # 已有构建在跑/排队就跳过，避免叠加（build-firmware.yml 的 concurrency 也不会互相取消）
+          RUNNING="$(gh run list --workflow build-firmware.yml --status in_progress --limit 5 --json databaseId --jq 'length')"
+          PENDING="$(gh run list --workflow build-firmware.yml --status queued --limit 5 --json databaseId --jq 'length')"
+          if [ "$RUNNING" -gt 0 ] || [ "$PENDING" -gt 0 ]; then
+            echo "build-firmware.yml already running/queued ($RUNNING/$PENDING), skip dispatch"
+            exit 0
+          fi
+          gh workflow run build-firmware.yml --ref dev
+          echo "dispatched build-firmware.yml on dev"

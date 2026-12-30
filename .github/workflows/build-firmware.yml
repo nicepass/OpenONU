@@ -5,7 +5,8 @@ on:
 
 concurrency:
   group: build-firmware-${{ github.ref }}
-  cancel-in-progress: true
+  # 不与每日自动构建互踢：来晚了就排队，不取消正在跑的
+  cancel-in-progress: false
 
 jobs:
   build:
