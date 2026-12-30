@@ -1,0 +1,162 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "Advanced"
+msgstr ""
+
+msgid "CPU %s"
+msgstr ""
+
+msgid "Clear firmware directory"
+msgstr ""
+
+msgid ""
+"Clear the dedicated Gecoos AC log at 03:00 on the selected calendar "
+"schedule. System log entries are never cleared."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Collecting data..."
+msgstr ""
+
+msgid "Control"
+msgstr ""
+
+msgid "Database directory"
+msgstr ""
+
+msgid "Debug"
+msgstr ""
+
+msgid "Directory used to store AP firmware uploaded for upgrades."
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid ""
+"Disabled by default because Gecoos AC can produce a large volume of logs."
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "Enable the service and save the configuration to start it."
+msgstr ""
+
+msgid "Every day"
+msgstr ""
+
+msgid "Every month"
+msgstr ""
+
+msgid "Every week"
+msgstr ""
+
+msgid "Failed to clear firmware directory: %s."
+msgstr ""
+
+msgid "Failed to update the log cleanup schedule."
+msgstr ""
+
+msgid "Firmware directory"
+msgstr ""
+
+msgid "Firmware directory cleaned. Removed %d entries."
+msgstr ""
+
+msgid "Gecoos AC"
+msgstr ""
+
+msgid "Gecoos AC Log"
+msgstr ""
+
+msgid "General"
+msgstr ""
+
+msgid "Grant access to luci-app-gecoosac"
+msgstr ""
+
+msgid "Info"
+msgstr ""
+
+msgid "Log cleanup schedule"
+msgstr ""
+
+msgid "Log level"
+msgstr ""
+
+msgid "Log reader exited with code %s."
+msgstr ""
+
+msgid "MEM %s"
+msgstr ""
+
+msgid ""
+"Native Gecoos AC service and management interface. Default web password: "
+"admin. — AI Edition"
+msgstr ""
+
+msgid "No Gecoos AC log entries were found."
+msgstr ""
+
+msgid "Not running"
+msgstr ""
+
+msgid "Open Gecoos AC"
+msgstr ""
+
+msgid "PID %s"
+msgstr ""
+
+msgid ""
+"Persistent directory used to store the controller configuration database."
+msgstr ""
+
+msgid "Restart"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Running (unmanaged)"
+msgstr ""
+
+msgid "Save and apply the firmware directory before clearing it."
+msgstr ""
+
+msgid ""
+"Select a persistent writable database directory outside volatile or system "
+"paths."
+msgstr ""
+
+msgid "Service Settings"
+msgstr ""
+
+msgid "Service action failed: %s."
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid ""
+"The directory must not be the root directory or contain parent-directory "
+"components."
+msgstr ""
+
+msgid "Unable to read logs: %s."
+msgstr ""
+
+msgid "Unknown error"
+msgstr ""
+
+msgid "View Log"
+msgstr ""
+
+msgid "Write logs to system log"
+msgstr ""
+
+msgid "exit code %s"
+msgstr ""

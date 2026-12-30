@@ -18,28 +18,14 @@ jobs:
           - name: AN7581
             artifact: an7581
             subtarget: an7581
+            # 自用：只编自己手上的机器（其余机型/VSOL 32MiB 已移除）
             devices: >-
               nokia_xg-040g-md-ubi
-              nokia_xg-040g-md-ubi-usb-sfp
-              nokia_xg-040g-tf-ubi
-              gemtek_xg2010g
-              fiberhome_hg5382a
-              fiberhome_hg5585f-ct
-              fiberhome_hg5585f-cu
-              fiberhome_hg5585f-ct-usb-sfp
-              fiberhome_hg5585f-cu-usb-sfp
-              fiberhome_an4475-g2
-              znxt_zn504xg-d
-              znxt_zn515xg-d
-              unionman_ung00a
-              h3c_hm2004-du
           - name: AN7583
             artifact: an7583
             subtarget: an7583
             devices: >-
               nokia_xg-040g-mf-ubi
-              fiberhome_hg5580a-ubi
-              vsol_v2902a-s
 
     steps:
       - name: Free disk space on runner
@@ -84,18 +70,9 @@ jobs:
 
       - name: Configure multi-profile target (Linux 7.4)
         run: |
-          if [ "${{ matrix.subtarget }}" = "an7581" ]; then
-            # Skip U-Boot ARTIFACTS on AN7581 UBI .itb builds
-            sed -i '/^[[:space:]]*ARTIFACT\//d; /^[[:space:]]*ARTIFACTS[[:space:]]*:=/d' \
-              "target/linux/airoha/image/an7581.mk"
-          else
-            # On AN7583, skip Nokia preloader/bl31-uboot artifacts while keeping VSOL tcboot.bin/tclinux.bin
-            sed -i '/preloader\.bin\|bl31-uboot\.fip/d' \
-              "target/linux/airoha/image/an7583.mk"
-          fi
-
-          # Lean per-device exclusions for VSOL V2902A-S (32 MiB tclinux flash partition, no USB)
-          VSOL_LEAN_PKGS="-dae -dae-geoip -dae-geosite -honk -luci-app-dae -luci-app-honk -luci-lib-daeuniverse -luci-i18n-daeuniverse-zh-cn -v2ray-geoip -v2ray-geosite -tailscale -samba4-server -luci-app-samba4 -luci-i18n-samba4-zh-cn -wsdd2 -luci-app-hd-idle -luci-i18n-hd-idle-zh-cn -kmod-usb3 -kmod-usb-storage -kmod-usb-storage-uas -kmod-usb-storage-extras -usbutils -kmod-fs-ntfs3 -kmod-fs-exfat -kmod-fs-vfat -kmod-fs-ext4 -e2fsprogs"
+          # Skip U-Boot ARTIFACTS on AN7581/AN7583 UBI .itb builds
+          sed -i '/^[[:space:]]*ARTIFACT\//d; /^[[:space:]]*ARTIFACTS[[:space:]]*:=/d' \
+            "target/linux/airoha/image/${{ matrix.subtarget }}.mk"
 
           # Generate multi-profile .config with isolated per-device rootfs
           {
@@ -107,23 +84,14 @@ jobs:
             echo "CONFIG_TARGET_ROOTFS_SQUASHFS=y"
             for dev in ${{ matrix.devices }}; do
               echo "CONFIG_TARGET_DEVICE_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=y"
-              if [ "$dev" = "vsol_v2902a-s" ]; then
-                echo "CONFIG_TARGET_DEVICE_PACKAGES_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=\"${VSOL_LEAN_PKGS}\""
-              else
-                echo "CONFIG_TARGET_DEVICE_PACKAGES_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=\"\""
-              fi
+              echo "CONFIG_TARGET_DEVICE_PACKAGES_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=\"\""
             done
             cat configs/common.config
           } > .config
 
           make defconfig
-          if [ "${{ matrix.subtarget }}" = "an7581" ]; then
-            # Disable u-boot-* & TFA packages on AN7581 while keeping uboot-envtools intact
-            sed -i -E 's/^(CONFIG_PACKAGE_(u-boot-|uboot-airoha|arm-trusted-firmware|trusted-firmware-a)[^=]*)=.*/# \1 is not set/' .config
-          else
-            # Keep u-boot-an7583_vsol + TFA bl2/bl31 for VSOL V2902A-S; skip Nokia/RFB U-Boot
-            sed -i -E 's/^(CONFIG_PACKAGE_u-boot-an7583_(nokia_xg-040g-mf|rfb))=.*/# \1 is not set/' .config
-          fi
+          # Disable u-boot-* & TFA packages on both subtargets (only .itb images are built) while keeping uboot-envtools intact
+          sed -i -E 's/^(CONFIG_PACKAGE_(u-boot-|uboot-airoha|arm-trusted-firmware|trusted-firmware-a)[^=]*)=.*/# \1 is not set/' .config
           make defconfig
 
           # Hard assertions before spending build time
@@ -143,11 +111,22 @@ jobs:
           assert_cfg 'CONFIG_PACKAGE_kmod-nft-queue=y'
           assert_cfg 'CONFIG_PACKAGE_kmod-nfnetlink-queue=y'
           assert_cfg 'CONFIG_PACKAGE_kmod-tun=y'
-          if [ "${{ matrix.subtarget }}" = "an7583" ]; then
-            assert_cfg 'CONFIG_PACKAGE_u-boot-an7583_vsol=y'
-            assert_cfg 'CONFIG_PACKAGE_trusted-firmware-a-an7583-bl2=y'
-            assert_cfg 'CONFIG_PACKAGE_trusted-firmware-a-an7583-bl31=y'
-          fi
+          # self-use third-party plugin stack (kconfig silently drops unknown packages)
+          assert_cfg 'CONFIG_PACKAGE_frpc=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-frpc=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-easytier=y'
+          assert_cfg 'CONFIG_PACKAGE_easytier-noweb=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-i18n-easytier-zh-cn=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-compat=y'
+          assert_cfg 'CONFIG_PACKAGE_gecoosac=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-gecoosac=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-theme-aurora=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-theme-maofan=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-maofan=y'
+          assert_cfg 'CONFIG_PACKAGE_maofan-data=y'
+          assert_cfg 'CONFIG_PACKAGE_maofan-stun=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-tailscale-community=y'
+          assert_cfg 'CONFIG_PACKAGE_luci-app-filemanager=y'
           for dev in ${{ matrix.devices }}; do
             assert_cfg "CONFIG_TARGET_DEVICE_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=y"
           done
@@ -175,12 +154,6 @@ jobs:
             -exec cp -v {} release_out/ \;
           ls -lh release_out/
           test -n "$(ls -A release_out/*.itb 2>/dev/null)"
-          if [ "${{ matrix.subtarget }}" = "an7583" ]; then
-            test -n "$(ls -A release_out/*vsol_v2902a-s*tcboot.bin 2>/dev/null)"
-            test -n "$(ls -A release_out/*vsol_v2902a-s*tclinux.bin 2>/dev/null)"
-            test -n "$(ls -A release_out/*vsol_v2902a-s*squashfs-sysupgrade.bin 2>/dev/null)"
-            test -n "$(ls -A release_out/*vsol_v2902a-s*initramfs-uImage.itb 2>/dev/null)"
-          fi
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v6
@@ -242,21 +215,14 @@ jobs:
           - **Retained Linux 7.4 Final Stack**: `uname -r = 7.4.0`, DAE v2.1.3 + Honk v0.1.0-beta.8 (embedded doona UI), `luci-app-airoha-npu` v1.4.0, USB 3.0 + universal auto-mount, SkyHigh SPI-NAND quirk, XG-PON `multicast_gem_rx` gate, default `nf_conntrack_max=65536`, and configurable 4-chart LuCI telemetry.
 
           ### Supported Targets
-          #### AN7581 (`airoha/an7581`, 14 Profiles)
-          - Nokia XG-040G-MD (`nokia_xg-040g-md-ubi` & `nokia_xg-040g-md-ubi-usb-sfp`)
-          - Nokia XG-040G-TF (`nokia_xg-040g-tf-ubi`)
-          - Gemtek XG2010G (`gemtek_xg2010g`)
-          - FiberHome HG5382A (`fiberhome_hg5382a`)
-          - FiberHome HG5585F CT/CU (`fiberhome_hg5585f-ct`, `fiberhome_hg5585f-cu`, and `-usb-sfp` variants)
-          - FiberHome AN4475-G2 (`fiberhome_an4475-g2`)
-          - ZNXT ZN504XG-D (`znxt_zn504xg-d`) & ZN515XG-D (`znxt_zn515xg-d`)
-          - UnionMan UNG00A (`unionman_ung00a`)
-          - H3C HM2004-DU (`h3c_hm2004-du`)
+          #### AN7581 (`airoha/an7581`, self-use)
+          - Nokia XG-040G-MD (`nokia_xg-040g-md-ubi`)
 
-          #### AN7583 (`airoha/an7583`, 3 Profiles)
+          #### AN7583 (`airoha/an7583`, self-use)
           - Nokia XG-040G-MF (`nokia_xg-040g-mf-ubi`)
-          - FiberHome HG5580A / HG5380A (`fiberhome_hg5580a-ubi`)
-          - VSOL V2902A-S (`vsol_v2902a-s` — lean 32 MiB profile: `tcboot.bin`, `tclinux.bin`, `squashfs-sysupgrade.bin`, `initramfs-uImage.itb`)
+
+          #### Self-use third-party plugins
+          - `luci-app-frpc` (frpc), `luci-app-easytier` + `easytier-noweb` (core+cli, no web), `luci-app-gecoosac`, `luci-theme-aurora`, `luci-theme-maofan` (+`luci-app-maofan`/`maofan-data`/`maofan-stun`), `luci-app-tailscale-community`, `luci-app-filemanager`
 
           > **Note**: Always back up vendor calibration partitions (`factory` / `bosa` / `ri` / `reservearea`) and verify `SHA256SUMS.txt` before flashing. Built from commit `${{ github.sha }}`.
           NOTES
