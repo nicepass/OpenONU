@@ -66,6 +66,45 @@ jobs:
           echo "--- remaining releases ---"
           gh release list --limit 10 || true
 
+      - name: Check vendored plugins for upstream updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          # vendor 进 package/ 的插件不会自动跟上游；这里每天比对 docs/third-party-plugins.md
+          # 里钉住的 commit 与上游 HEAD，落后就在 run summary + 警告里点名，由人工决定是否升级。
+          echo "## Vendored plugin upstream check" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| repo | pinned | upstream HEAD | ahead | latest commit |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          OUTDATED=0
+          grep -E '^\|.*github\.com/[^ |]+ *\|[[:space:]]*`[0-9a-f]{7,40}`' docs/third-party-plugins.md | \
+          while IFS='|' read -r _ name _ url pinned_col _; do
+            repo="$(printf '%s' "$url" | tr -d ' ' | sed -E 's#https?://github\.com/##; s#\.git$##')"
+            pinned="$(printf '%s' "$pinned_col" | grep -oE '[0-9a-f]{7,40}' | head -1)"
+            [ -n "$repo" ] || continue
+            info="$(gh api "repos/$repo/commits/HEAD" --jq '"\(.sha[0:8])|\(.commit.author.date[0:10])|\(.commit.message|split("\n")[0])"' 2>/dev/null || true)"
+            if [ -z "$info" ]; then
+              echo "| $repo | \`${pinned:0:8}\` | query failed | ? | - |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            sha="${info%%|*}"; rest="${info#*|}"; date="${rest%%|*}"; msg="${rest#*|}"
+            ahead="$(gh api "repos/$repo/compare/$pinned...HEAD" --jq '.ahead_by' 2>/dev/null || echo '?')"
+            echo "| $repo | \`${pinned:0:8}\` | \`$sha\` | $ahead | $date ${msg} |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$ahead" != "0" ]; then
+              echo "::warning::vendored $repo outdated: pinned ${pinned:0:8}, upstream $sha ahead_by=$ahead ($date $msg)"
+            fi
+          done
+          # EasyTier 核心包版本（version.mk 里钉的号 vs 上游最新 release）
+          ET_VER="$(grep -oE '^EASYTIER_VERSION=.*' package/luci-app-easytier/version.mk | cut -d= -f2 | tr -d '[:space:]')"
+          ET_LATEST="$(gh api repos/EasyTier/EasyTier/releases/latest --jq .tag_name 2>/dev/null | sed 's/^v//')"
+          echo "| EasyTier core (version.mk) | \`$ET_VER\` | \`$ET_LATEST\` | - | - |" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ET_LATEST" ] && [ "$ET_VER" != "$ET_LATEST" ]; then
+            echo "::warning::EasyTier core outdated: vendored $ET_VER, latest release $ET_LATEST"
+          fi
+          echo "check done"
+
       - name: Trigger build-firmware.yml on dev
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
