@@ -66,6 +66,14 @@ jobs:
           echo "--- remaining releases ---"
           gh release list --limit 10 || true
 
+      - name: Checkout (docs + version.mk only)
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            docs/third-party-plugins.md
+            package/luci-app-easytier/version.mk
+          sparse-checkout-cone-mode: false
+
       - name: Check vendored plugins for upstream updates
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
